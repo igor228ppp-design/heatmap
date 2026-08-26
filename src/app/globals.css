@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: #07090d;
+}
+
+body {
+  background-image:
+    radial-gradient(1200px 500px at 50% -10%, rgba(245, 158, 11, 0.05), transparent 60%),
+    radial-gradient(900px 420px at 85% 110%, rgba(63, 184, 240, 0.04), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.014) 0 1px, transparent 1px 3px);
+  color: #e4e4e7;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(245, 158, 11, 0.35);
+  color: #fff;
+}
+
+/* scrollbars */
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border: 2px solid #07090d;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 158, 11, 0.45);
+}
+
+/* dual-thumb timeline slider */
+.dual-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+.dual-range::-webkit-slider-runnable-track {
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.dual-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  pointer-events: auto;
+  margin-top: -8px;
+  height: 18px;
+  width: 10px;
+  border-radius: 0;
+  background: #f8b73c;
+  border: 1px solid #0a0c10;
+  box-shadow: 0 0 10px rgba(248, 183, 60, 0.55);
+  cursor: ew-resize;
+}
+.dual-range::-moz-range-track {
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.dual-range::-moz-range-thumb {
+  pointer-events: auto;
+  height: 18px;
+  width: 10px;
+  border-radius: 0;
+  background: #f8b73c;
+  border: 1px solid #0a0c10;
+  box-shadow: 0 0 10px rgba(248, 183, 60, 0.55);
+  cursor: ew-resize;
+}
+
+@keyframes indeterminate-slide {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(420%);
+  }
+}
+.animate-indeterminate {
+  animation: indeterminate-slide 1.4s ease-in-out infinite;
+}
+
+details summary::-webkit-details-marker {
+  display: none;
+}
