@@ -106,14 +106,21 @@ export default function DeadHeatApp() {
       clearTimeout(timer);
     };
   }, [q, days, status, page, revision]);
-  async function run(label: string, fn: () => Promise<void>) {
-    if (busy) return;
+  async function run(
+    label: string,
+    fn: () => Promise<void>,
+  ): Promise<string | null> {
+    if (busy) return null;
     setBusy(label);
     setError("");
     try {
       await fn();
+      return null;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось выполнить запрос");
+      const message =
+        e instanceof Error ? e.message : "Не удалось выполнить запрос";
+      setError(message);
+      return message;
     } finally {
       setBusy("");
       refresh((r) => r + 1);
@@ -210,12 +217,24 @@ export default function DeadHeatApp() {
                 const fields = Object.fromEntries(
                   new FormData(e.currentTarget),
                 );
-                run("Входим…", async () => {
-                  await request("hub", {
-                    ...fields,
-                    action: reg ? "register" : "login",
+                const wasReg = reg;
+                void (async () => {
+                  const msg = await run("Входим…", async () => {
+                    await request("hub", {
+                      ...fields,
+                      action: wasReg ? "register" : "login",
+                    });
                   });
-                });
+                  // "Логин уже занят" while registering almost always means
+                  // the user actually needs to log in — switch the form
+                  // for them instead of leaving a dead-end error.
+                  if (wasReg && msg?.includes("уже занят")) {
+                    setReg(false);
+                    setError(
+                      "Этот логин уже существует. Я переключил форму на вход — введи пароль от этого аккаунта. Если пароль не помнишь, придумай новый логин и снова нажми «Регистрация».",
+                    );
+                  }
+                })();
               }}
             >
               <h2>{reg ? "Создать аккаунт" : "Вход в DeadHeat"}</h2>
@@ -253,6 +272,11 @@ export default function DeadHeatApp() {
               >
                 {reg ? "Уже есть аккаунт" : "Регистрация"}
               </button>
+              <p className="auth-hint">
+                {reg
+                  ? "Логин должен быть совсем новым. Если он уже существует, форма сама переключится на вход."
+                  : "Нет аккаунта? Нажми «Регистрация» и придумай новый логин. Если аккаунт уже есть — просто введи его логин и пароль здесь."}
+              </p>
             </form>
           </div>
         ) : demo ? (
