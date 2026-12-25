@@ -1,3 +1,4 @@
+import {current,safe,limited} from "@/lib/server/store";
 import { jsonError, MAX_FILE_BYTES } from "@/lib/server/parseService";
 import { saveChunk } from "@/lib/server/uploadStore";
 
@@ -11,6 +12,9 @@ export const maxDuration = 120;
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const me=await current()
+  if(!me||!safe(request))return jsonError({code:"AUTH",message:"Войдите снова",details:[],logs:[]},403)
+  if(Number(request.headers.get("content-length"))>10*1024*1024)return new Response(null,{status:413})
   try {
     let form: FormData;
     try {
@@ -22,13 +26,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const uploadId = String(form.get("uploadId") ?? "");
+    const raw=String(form.get("uploadId")??"")
+    if(!/^[a-f0-9-]{36}$/i.test(raw)||limited("chunk:"+me.id,400))return new Response(null,{status:400})
+    const uploadId=me.id.toString(16).padStart(8,"0")+"-"+raw;
     const index = Number(form.get("index") ?? NaN);
     const total = Number(form.get("total") ?? NaN);
     const totalBytes = Number(form.get("totalBytes") ?? NaN);
     const chunk = form.get("chunk");
 
-    if (!Number.isInteger(index) || index < 0 || index > 100_000 || !Number.isInteger(total) || total < 1 || total > 100_000) {
+    if (!Number.isInteger(index) || index < 0 || index >= total || !Number.isInteger(total) || total < 1 || total > 171 || !Number.isSafeInteger(totalBytes) || total!==Math.ceil(totalBytes/6291456)) {
       return jsonError(
         { code: "BAD_REQUEST", message: "Bad chunk indexes.", details: [`index=${form.get("index")} total=${form.get("total")}`], logs: [] },
         400
@@ -42,7 +48,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!(chunk instanceof File)) {
+    if (!(chunk instanceof File) || chunk.size!==Math.min(6291456,totalBytes-index*6291456)) {
       return jsonError(
         { code: "BAD_REQUEST", message: "Chunk payload missing.", details: [], logs: [] },
         400

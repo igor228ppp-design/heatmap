@@ -9,7 +9,7 @@ export interface MovementRecord {
   team: number;
   x: number;
   y: number;
-  z: number;
+  z: number | null;
 }
 
 export interface PlayerInfo {
@@ -23,6 +23,7 @@ export interface PlayerInfo {
 }
 
 export interface DemoMeta {
+  gameMode?: number;
   mapName: string | null;
   serverName: string | null;
   game: string | null;
@@ -36,13 +37,20 @@ export interface DemoMeta {
   playersTracked: number;
   pawnsFound: number;
   controllersFound: number;
-  worldBounds: { minX: number; maxX: number; minY: number; maxY: number } | null;
+  worldBounds: {
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+  } | null;
   fileBytes: number;
   parseMs: number;
   engine: string;
 }
 
 export interface ParseSuccessResponse {
+  focus?: Focus;
+  deaths?: MovementRecord[];
   ok: true;
   meta: DemoMeta;
   players: PlayerInfo[];
@@ -62,3 +70,20 @@ export interface ParseErrorResponse {
 }
 
 export type ParseResponse = ParseSuccessResponse | ParseErrorResponse;
+
+export interface MatchSummary {
+  match_id: number;
+  start_time: number;
+  hero: number;
+  duration: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  gameMode: number;
+  cached?: boolean;
+}
+export interface Focus {
+  steam: string;
+  playerId: number | null;
+  method: "steam" | "hero" | "unknown";
+}

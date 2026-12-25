@@ -73,6 +73,20 @@ const CONTROLLER_PAWN_FIELD = 'm_hPawn';
 const NAME_FIELD_CANDIDATES = [ 'm_iszPlayerName', 'm_szPlayerName', 'm_sPlayerName' ];
 const SPECTATOR_FIELD_CANDIDATES = [ 'm_bIsSpectating', 'm_bIsSpectator', 'm_bIsCoach' ];
 
+// Read identity without rounding a 64-bit Steam ID through a JS Number.
+function controllerAccount(entity) {
+    for (const field of ['m_steamID','m_ulSteamID','m_iSteamID','m_unAccountID','m_iAccountID','m_nAccountID']) {
+        const raw = safeGetField(entity, field);
+        if (typeof raw === 'number' && !Number.isSafeInteger(raw)) continue;
+        if (!['bigint', 'number', 'string'].includes(typeof raw)) continue;
+        const text = String(raw);
+        if (!/^\d{1,17}$/.test(text)) continue;
+        const id = BigInt(text) - (text.length === 17 ? 76561197960265728n : 0n);
+        if (id > 0n && id <= 4294967295n) return Number(id);
+    }
+    return null;
+}
+
 const DEFAULT_SAMPLE_INTERVAL_TICKS = 32;
 const MIN_SAMPLE_INTERVAL_TICKS = 32;
 const MAX_SAMPLE_INTERVAL_TICKS = 64;
@@ -239,6 +253,7 @@ class DeadlockMovementObserver {
             if (player === undefined) {
                 player = {
                     playerId: record.playerId,
+                    accountId: null,
                     playerName: record.playerName,
                     hero: record.hero ?? null,
                     team: record.team,
@@ -250,6 +265,10 @@ class DeadlockMovementObserver {
                 players.set(record.playerId, player);
             }
 
+            if (record.accountId != null) {
+                if (player.accountId == null) player.accountId = record.accountId;
+                else if (player.accountId !== record.accountId) player.accountId = -1;
+            }
             player.recordCount += 1;
 
             if (record.playerName && record.playerName.length > 0) {
@@ -672,6 +691,7 @@ class DeadlockMovementObserver {
 
             const record = {
                 tick: serverTick,
+                accountId: controller.accountId,
                 playerId,
                 playerName: controller !== null ? controller.playerName : '',
                 hero: controller !== null ? controller.hero : null,
@@ -775,7 +795,8 @@ class DeadlockMovementObserver {
             }
         }
 
-        return { index: pawn.controllerIndex, playerName, hero, team, spectator };
+        controllerState.accountId ??= controllerAccount(entity);
+        return { index: pawn.controllerIndex, playerName, hero, team, spectator, accountId:controllerState.accountId };
     }
 
     /**

@@ -11,15 +11,23 @@ export const LOG_TAIL_LIMIT = 220;
 
 export function jsonError(
   error: { code: string; message: string; details: string[]; logs: string[] },
-  status: number
+  status: number,
 ) {
   return NextResponse.json({ ok: false, error }, { status });
 }
 
-export async function parseDemoBuffer(buffer: Buffer, fileName: string, prefixLogs: string[]) {
-  const { parseDeadlockMovement, DemoParseError, DemoErrorCode } = await import("@deademx/engine");
+export async function parseDemoBuffer(
+  buffer: Buffer,
+  fileName: string,
+  prefixLogs: string[],
+) {
+  const { parseDeadlockMovement, DemoParseError, DemoErrorCode } =
+    await import("@deademx/engine");
 
-  const logs: string[] = [...prefixLogs, `[api] received "${fileName}" (${buffer.length} bytes)`];
+  const logs: string[] = [
+    ...prefixLogs,
+    `[api] received "${fileName}" (${buffer.length} bytes)`,
+  ];
 
   if (buffer.length === 0) {
     return jsonError(
@@ -29,7 +37,7 @@ export async function parseDemoBuffer(buffer: Buffer, fileName: string, prefixLo
         details: ["Received a 0-byte file."],
         logs,
       },
-      422
+      422,
     );
   }
 
@@ -37,16 +45,33 @@ export async function parseDemoBuffer(buffer: Buffer, fileName: string, prefixLo
     return jsonError(
       {
         code: DemoErrorCode.FILE_TOO_LARGE,
-        message: `File too large (${(buffer.length / 1024 / 1024).toFixed(0)} MiB). Maximum is 512 MiB.`,
-        details: [`Size cap: ${MAX_FILE_BYTES} bytes; received: ${buffer.length} bytes.`],
+        message: `File too large (${(buffer.length / 1024 / 1024).toFixed(0)} MiB). Maximum is 1024 MiB.`,
+        details: [
+          `Size cap: ${MAX_FILE_BYTES} bytes; received: ${buffer.length} bytes.`,
+        ],
         logs,
       },
-      422
+      422,
     );
   }
 
   try {
-    const result = await parseDeadlockMovement(new Uint8Array(buffer), { maxFileBytes: MAX_FILE_BYTES });
+    if (buffer.subarray(0, 7).toString("ascii") !== "PBDEMS2") {
+      return jsonError(
+        {
+          code: "INVALID_HEADER",
+          message: "Файл не является демозаписью Source 2.",
+          details: [],
+          logs,
+        },
+        422,
+      );
+    }
+    const { movement } = await import("./movement.mjs");
+    const result = await movement(buffer).catch(async () => {
+      logs.push("Повторный разбор совместимым движком для старых записей");
+      return parseDeadlockMovement(buffer, { maxFileBytes: MAX_FILE_BYTES });
+    });
 
     return NextResponse.json({
       ok: true,
@@ -65,7 +90,7 @@ export async function parseDemoBuffer(buffer: Buffer, fileName: string, prefixLo
           details: error.details,
           logs: [...logs, ...error.logs].slice(-LOG_TAIL_LIMIT),
         },
-        422
+        422,
       );
     }
 

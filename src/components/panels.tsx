@@ -192,7 +192,7 @@ export function TimeRangeSlider({
       </div>
       <div className="relative mt-1 h-6">
         <input
-          type="range"
+          aria-label="Начало интервала" type="range"
           min={0}
           max={steps}
           value={Math.round((lo / max) * steps)}
@@ -203,7 +203,7 @@ export function TimeRangeSlider({
           className="dual-range"
         />
         <input
-          type="range"
+          aria-label="Конец интервала" type="range"
           min={0}
           max={steps}
           value={Math.round((hi / max) * steps)}
@@ -217,7 +217,7 @@ export function TimeRangeSlider({
       <div className="flex justify-between font-mono text-[10px] tracking-[0.15em] text-zinc-500">
         <span className="text-amber-300">{formatClock(lo)}</span>
         <span>
-          WINDOW {formatClock(hi - lo)} / {formatClock(max)}
+          Интервал {formatClock(hi - lo)} / {formatClock(max)}
         </span>
         <span className="text-cyan-300">{formatClock(hi)}</span>
       </div>

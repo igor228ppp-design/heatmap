@@ -7,7 +7,7 @@ import path from "node:path";
  * reassembled into a single buffer right before parsing.
  */
 
-export const UPLOAD_DIR = process.env.DEADHEAT_UPLOAD_DIR ?? "/tmp/deadheat-uploads";
+export const UPLOAD_DIR = process.env.DEADHEAT_UPLOAD_DIR ?? path.resolve(".deadheat/uploads");
 
 export const MAX_CHUNK_BYTES = 16 * 1024 * 1024;
 
@@ -41,7 +41,7 @@ export async function saveChunk(uploadId: string, index: number, data: Buffer) {
 export async function readChunkedUpload(uploadId: string, chunkCount: number, expectedBytes: number): Promise<Buffer> {
   assertUploadId(uploadId);
 
-  const parts: Buffer[] = [];
+  const result=Buffer.allocUnsafe(expectedBytes);
   let total = 0;
 
   for (let i = 0; i < chunkCount; i++) {
@@ -52,7 +52,8 @@ export async function readChunkedUpload(uploadId: string, chunkCount: number, ex
     } catch {
       throw new Error(`Missing chunk ${i} of ${chunkCount}.`);
     }
-    parts.push(part);
+    if(total+part.length>expectedBytes)throw Error("Invalid chunk size");
+    part.copy(result,total);
     total += part.length;
   }
 
@@ -60,5 +61,5 @@ export async function readChunkedUpload(uploadId: string, chunkCount: number, ex
     throw new Error(`Reassembled size mismatch: expected ${expectedBytes} bytes, got ${total}.`);
   }
 
-  return Buffer.concat(parts, total);
+  return result;
 }

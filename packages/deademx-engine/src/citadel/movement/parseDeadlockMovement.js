@@ -260,6 +260,7 @@ async function parseDeadlockMovement(input, options = {}) {
         meta,
         players: players.map(player => ({
             playerId: player.playerId,
+            accountId: player.accountId,
             playerName: player.playerName,
             hero: player.hero,
             team: player.team,

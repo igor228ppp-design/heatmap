@@ -50,6 +50,7 @@ declare module '@deademx/engine' {
     }
 
     export interface DeadlockPlayerInfo {
+        accountId: number | null;
         playerId: number;
         playerName: string;
         hero: number | null;

@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { calibrate, isInsideMap, worldToMap, type Calibration, MINIMAP_IMAGE } from "@/lib/mapCalibration";
+import {
+  calibrate,
+  isInsideMap,
+  worldToMap,
+  type Calibration,
+  type Layer,
+} from "@/lib/mapCalibration";
 import { drawDeadlockMap } from "@/lib/mapRenderer";
 
 /** Typed column store for movement samples — built once per parsed demo. */
@@ -10,7 +16,7 @@ export interface HeatPoints {
   t: Float32Array;
   x: Float32Array;
   y: Float32Array;
-  playerId: Int32Array;
+  playerId: Float64Array;
   team: Uint8Array;
 }
 
@@ -57,6 +63,12 @@ interface Props {
   timeRange: [number, number];
   mode: ViewMode;
   colorForPlayer: (playerId: number) => string;
+  alignment: number[];
+  radius: number;
+  opacity: number;
+  compare: boolean;
+  layer: Layer;
+  markers: boolean;
   showSchematic?: boolean;
 }
 
@@ -67,19 +79,32 @@ export default function HeatmapCanvas({
   timeRange,
   mode,
   colorForPlayer,
+  layer,
+  markers,
+  alignment,
+  radius,
+  opacity,
+  compare,
   showSchematic = false,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapCanvasRef = useRef<HTMLCanvasElement>(null);
   const dataCanvasRef = useRef<HTMLCanvasElement>(null);
 
-  const [mapImage, setMapImage] = useState<HTMLImageElement | null>(null);
-
+  const [images, setImages] = useState<Record<string, HTMLImageElement>>({});
   useEffect(() => {
-    const img = new Image();
-    img.src = MINIMAP_IMAGE.src;
-    img.onload = () => setMapImage(img);
-    img.onerror = () => console.error("Failed to load map image from", MINIMAP_IMAGE.src);
+    let live = true;
+    const list = ["mid", "mid_tunnels", "rat_tunnels", "minimap"];
+    for (const key of list) {
+      const img = new Image();
+      img.onload = () => {
+        if (live) setImages((prev) => ({ ...prev, [key]: img }));
+      };
+      img.src = "/map/" + key + ".png";
+    }
+    return () => {
+      live = false;
+    };
   }, []);
 
   const draw = () => {
@@ -88,7 +113,10 @@ export default function HeatmapCanvas({
     const dataCanvas = dataCanvasRef.current;
     if (!container || !mapCanvas || !dataCanvas) return;
 
-    const viewport = Math.max(280, Math.min(container.clientWidth, container.clientHeight, 1200));
+    const viewport = Math.max(
+      1,
+      Math.min(container.clientWidth, container.clientHeight, 1200),
+    );
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     for (const canvas of [mapCanvas, dataCanvas]) {
@@ -107,19 +135,20 @@ export default function HeatmapCanvas({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, viewport, viewport);
 
-      if (mapImage) {
-        ctx.drawImage(mapImage, 0, 0, viewport, viewport);
-      } else if (!showSchematic) {
-        // Simple dark background while loading if schematic is off
-        ctx.fillStyle = "#06080c";
-        ctx.fillRect(0, 0, viewport, viewport);
+      ctx.fillStyle = layer === "minimap" ? "#111923" : "#263644";
+      ctx.fillRect(0, 0, viewport, viewport);
+      const side = (viewport * alignment[0]) / 100;
+      const x = (viewport - side) / 2 + (viewport * alignment[1]) / 100;
+      const y = (viewport - side) / 2 + (viewport * alignment[2]) / 100;
+      if (layer !== "minimap" && images.mid) {
+        ctx.globalAlpha = layer === "mid" ? 1 : 0.42;
+        ctx.drawImage(images.mid, x, y, side, side);
+        ctx.globalAlpha = 1;
       }
-
-      if (showSchematic || !mapImage) {
-        ctx.globalAlpha = mapImage ? 0.45 : 1.0;
-        drawDeadlockMap(ctx, cal);
-        ctx.globalAlpha = 1.0;
-      }
+      if (layer !== "mid" && images[layer])
+        ctx.drawImage(images[layer], x, y, side, side);
+      if (layer !== "minimap")
+        drawDeadlockMap(ctx, cal, showSchematic, markers);
     }
 
     // ---------------- layer 2: data ----------------
@@ -138,7 +167,15 @@ export default function HeatmapCanvas({
       isInsideMap(points.x[i], points.y[i]);
 
     if (mode === "heat" || mode === "both") {
-      drawHeat(ctx, dataCanvas, cal, points, visible, mode === "both" ? 0.75 : 1);
+      drawHeat(
+        ctx,
+        dataCanvas,
+        points,
+        visible,
+        opacity * (mode === "both" ? 0.75 : 1),
+        radius,
+        compare,
+      );
     }
 
     if (mode === "trails" || mode === "both") {
@@ -148,30 +185,34 @@ export default function HeatmapCanvas({
 
     // vignette
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const vg = ctx.createRadialGradient(viewport / 2, viewport / 2, viewport * 0.44, viewport / 2, viewport / 2, viewport * 0.76);
+    const vg = ctx.createRadialGradient(
+      viewport / 2,
+      viewport / 2,
+      viewport * 0.44,
+      viewport / 2,
+      viewport / 2,
+      viewport * 0.76,
+    );
     vg.addColorStop(0, "rgba(0,0,0,0)");
     vg.addColorStop(1, "rgba(4,6,10,0.5)");
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, viewport, viewport);
   };
 
-  const drawRef = useRef(draw);
-  drawRef.current = draw;
-
   useEffect(() => {
-    drawRef.current();
-  });
-
-  useEffect(() => {
+    draw();
     const container = containerRef.current;
     if (!container) return;
-    const ro = new ResizeObserver(() => drawRef.current());
+    const ro = new ResizeObserver(draw);
     ro.observe(container);
     return () => ro.disconnect();
-  }, []);
+  });
 
   return (
-    <div ref={containerRef} className="relative grid h-full w-full place-items-center overflow-hidden">
+    <div
+      ref={containerRef}
+      className="relative grid h-full w-full place-items-center overflow-hidden"
+    >
       <div className="relative">
         <canvas ref={mapCanvasRef} className="absolute inset-0" />
         <canvas ref={dataCanvasRef} className="relative" />
@@ -191,58 +232,59 @@ export default function HeatmapCanvas({
 function drawHeat(
   ctx: CanvasRenderingContext2D,
   target: HTMLCanvasElement,
-  cal: Calibration,
   points: HeatPoints,
   visible: (i: number) => boolean,
-  alpha: number
+  alpha: number,
+  radius: number,
+  compare: boolean,
 ) {
   const acc = document.createElement("canvas");
-  acc.width = GRID;
-  acc.height = GRID;
-  const actx = acc.getContext("2d", { willReadFrequently: true });
+  acc.width = acc.height = GRID;
+  const actx = acc.getContext("2d");
   if (!actx) return;
-
-  const toGrid = GRID / cal.viewport;
-  const radius = Math.max(GRID * 0.014, 4);
-  actx.globalCompositeOperation = "lighter";
-
-  const gradient = actx.createRadialGradient(0, 0, 0, 0, 0, radius);
-  gradient.addColorStop(0, "rgba(255,255,255,0.32)");
-  gradient.addColorStop(0.55, "rgba(255,255,255,0.12)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-
+  const size = GRID * GRID;
+  const values = new Float32Array(size),
+    blue = new Float32Array(size);
+  const kernel: number[][] = [];
+  for (let dy = -radius; dy <= radius; dy++)
+    for (let dx = -radius; dx <= radius; dx++) {
+      const d = (dx * dx + dy * dy) / (radius * radius);
+      if (d <= 1)
+        kernel.push([dx, dy, Math.max(0, Math.exp(-5 * d) - Math.exp(-5))]);
+    }
+  const grid = calibrate(GRID);
   for (let i = 0; i < points.count; i++) {
     if (!visible(i)) continue;
-    const [mx, my] = worldToMap(cal, points.x[i], points.y[i]);
-    const gx = mx * toGrid;
-    const gy = my * toGrid;
-    if (gx < -radius || gy < -radius || gx > GRID + radius || gy > GRID + radius) continue;
-
-    actx.save();
-    actx.translate(gx, gy);
-    actx.fillStyle = gradient;
-    actx.fillRect(-radius, -radius, radius * 2, radius * 2);
-    actx.restore();
+    if (compare && points.team[i] !== 2 && points.team[i] !== 3) continue;
+    const dst = compare && points.team[i] === 3 ? blue : values;
+    const [x, y] = worldToMap(grid, points.x[i], points.y[i]);
+    const cx = Math.floor(x),
+      cy = Math.floor(y);
+    for (const k of kernel) {
+      const u = cx + k[0],
+        v = cy + k[1];
+      if (u >= 0 && v >= 0 && u < GRID && v < GRID) dst[v * GRID + u] += k[2];
+    }
   }
-
-  const src = actx.getImageData(0, 0, GRID, GRID);
-  const sd = src.data;
-
-  let maxA = 0;
-  for (let i = 3; i < sd.length; i += 4) if (sd[i] > maxA) maxA = sd[i];
-  const norm = maxA > 24 ? 1 / Math.sqrt(maxA / 96) : 0;
-
-  const out = actx.createImageData(GRID, GRID);
-  const od = out.data;
-  for (let i = 0; i < sd.length; i += 4) {
-    const a = sd[i + 3];
-    if (a === 0 || norm === 0) continue;
-    const f = Math.min(255, Math.round(Math.pow(a / 255, 0.5) * norm * 255));
-    const li = f * 4;
-    od[i] = LUT[li];
-    od[i + 1] = LUT[li + 1];
-    od[i + 2] = LUT[li + 2];
-    od[i + 3] = Math.min(255, Math.round((40 + f * 0.85) * alpha));
+  let peak = 0;
+  for (let i = 0; i < size; i++) peak = Math.max(peak, values[i] + blue[i]);
+  if (!peak) return;
+  const out = actx.createImageData(GRID, GRID),
+    od = out.data;
+  const scale = Math.log1p(peak);
+  for (let i = 0; i < size; i++) {
+    const sum = values[i] + blue[i];
+    if (!sum) continue;
+    const intensity = Math.sqrt(Math.log1p(sum) / scale);
+    const j = i * 4,
+      idx = Math.round(255 * intensity) * 4;
+    if (compare) {
+      const ratio = (values[i] - blue[i]) / sum;
+      const color = ratio > 0 ? [255, 171, 45] : [42, 183, 255];
+      for (let c = 0; c < 3; c++)
+        od[j + c] = 235 + (color[c] - 235) * Math.abs(ratio);
+    } else od.set(LUT.subarray(idx, idx + 3), j);
+    od[j + 3] = 255 * alpha * Math.min(1, intensity * 1.28);
   }
   actx.putImageData(out, 0, 0);
 
@@ -262,7 +304,7 @@ interface Segment {
 function buildSegments(
   cal: Calibration,
   points: HeatPoints,
-  visible: (i: number) => boolean
+  visible: (i: number) => boolean,
 ): Segment[] {
   const byPlayer = new Map<number, Array<[number, number, number]>>();
 
@@ -292,7 +334,7 @@ function buildSegments(
         const dt = t - pt;
         const dist = Math.hypot(wx - px, wy - py);
         if (dt > TRAIL_GAP_SECONDS || dist > TRAIL_JUMP_UNITS) {
-          if (current.length > 1) segments.push({ playerId, pts: current });
+          if (current.length > 0) segments.push({ playerId, pts: current });
           current = [];
         }
       }
@@ -301,7 +343,7 @@ function buildSegments(
       current.push([mx, my, t]);
     }
 
-    if (current.length > 1) segments.push({ playerId, pts: current });
+    if (current.length > 0) segments.push({ playerId, pts: current });
   }
 
   return segments;
@@ -311,7 +353,12 @@ function buildSegments(
  * Strokes a Catmull-Rom spline through the points, so 1 Hz samples read as a
  * smooth, continuous route instead of a dotted zig-zag.
  */
-function strokeSmooth(ctx: CanvasRenderingContext2D, pts: Array<[number, number, number]>, from: number, to: number) {
+function strokeSmooth(
+  ctx: CanvasRenderingContext2D,
+  pts: Array<[number, number, number]>,
+  from: number,
+  to: number,
+) {
   ctx.beginPath();
   ctx.moveTo(pts[from][0], pts[from][1]);
 
@@ -339,7 +386,7 @@ function drawTrails(
   visible: (i: number) => boolean,
   colorForPlayer: (playerId: number) => string,
   tMin: number,
-  tMax: number
+  tMax: number,
 ) {
   const segments = buildSegments(cal, points, visible);
   if (segments.length === 0) return;
@@ -350,7 +397,7 @@ function drawTrails(
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
 
-// pass 1 — soft glow underlay
+  // pass 1 — soft glow underlay
   ctx.globalCompositeOperation = "lighter";
   for (const seg of segments) {
     ctx.strokeStyle = colorForPlayer(seg.playerId);
