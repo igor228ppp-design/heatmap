@@ -175,7 +175,7 @@ export function TimeRangeSlider({
 
   return (
     <div>
-      <div className="relative h-10 w-full overflow-hidden border border-white/10 bg-black/40">
+      <div className="histogram">
         <div className="absolute inset-0 flex items-end gap-px px-px pb-px">
           {histogram.map((v, i) => {
             const midT = ((i + 0.5) / histogram.length) * max;

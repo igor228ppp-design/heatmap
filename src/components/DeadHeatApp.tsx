@@ -7,8 +7,11 @@ import {
   LogOut,
   Trash2,
   ArrowRight,
+  ArrowLeft,
   Play,
   Pause,
+  Layers,
+  Users,
 } from "lucide-react";
 import type { ParseSuccessResponse as Demo } from "@/lib/types";
 import { uploadDemo } from "@/lib/upload";
@@ -131,21 +134,24 @@ export default function DeadHeatApp() {
   }
   const me = hub?.me;
   return (
-    <>
-      <header>
-        <div className="wrap bar">
-          <strong>
-            <Crosshair size={24} /> DEAD<span>HEAT</span>
+    <div className={"app-shell" + (demo && me ? " is-viewer" : "")}>
+      <header className="app-header">
+        <div className="app-header-inner">
+          <strong className="brand">
+            <Crosshair size={22} /> DEAD<span>HEAT</span>
           </strong>
+          {me && demo && (
+            <button className="ghost-btn" onClick={() => setDemo(undefined)}>
+              <ArrowLeft size={16} /> К матчам
+            </button>
+          )}
           {me && (
             <>
-              {demo && (
-                <button onClick={() => setDemo(undefined)}>← К матчам</button>
-              )}
-              <small className="push">
+              <span className="user-chip push">
                 {me.login} {me.admin ? "· Администратор" : ""}
-              </small>
+              </span>
               <button
+                className="ghost-btn"
                 disabled={!!busy}
                 onClick={() =>
                   run("Выход…", async () => {
@@ -161,11 +167,17 @@ export default function DeadHeatApp() {
           )}
         </div>
       </header>
-      <main className="wrap">
-        {error && <p role="alert">{error}</p>}
-        {busy && <p role="status">{busy}</p>}
+      <main className="app-main">
+        {(error || busy) && (
+          <div className="notice-stack" aria-live="polite">
+            {error && <p role="alert">{error}</p>}
+            {busy && <p role="status">{busy}</p>}
+          </div>
+        )}
         {!hub ? (
-          <p>Подключение…</p>
+          <div className="connecting">
+            <span className="spinner" /> Подключение…
+          </div>
         ) : !me ? (
           <div className="welcome">
             <div>
@@ -179,6 +191,11 @@ export default function DeadHeatApp() {
                 Разбери маршрут по минутам и сравни, где обе команды проводили
                 больше времени.
               </p>
+              <div className="welcome-chips">
+                <span>Steam · разбор без файла</span>
+                <span>Локальная .dem до 1 ГиБ</span>
+                <span>Экспорт PNG и CSV</span>
+              </div>
             </div>
             <form
               className="box login"
@@ -232,25 +249,23 @@ export default function DeadHeatApp() {
               </button>
             </form>
           </div>
+        ) : demo ? (
+          <Viewer data={demo} name={name} />
         ) : (
-          <>
-            {demo && <Viewer data={demo} name={name} />}
-            <div hidden={!!demo}>
-              <small>DEADLOCK / {me.admin ? "УПРАВЛЕНИЕ" : "МОИ МАТЧИ"}</small>
-              <h1>Разбор матча</h1>
-              <SteamPanel
-                user={me.id}
-                busy={!!busy}
-                status={setBusy}
-                run={run}
-                open={(d, n) => {
-                  setDemo(d);
-                  setName(n);
-                  window.scrollTo(0, 0);
-                }}
-              />
-              <details className="manual">
-                <summary>Загрузить локальную запись</summary>
+          <div className="hub-layout">
+            <SteamPanel
+              user={me.id}
+              busy={!!busy}
+              status={setBusy}
+              run={run}
+              open={(d, n) => {
+                setDemo(d);
+                setName(n);
+              }}
+            />
+            <div className="hub-under-steam">
+              <details className="manual manual-compact">
+                <summary>Загрузить локальную запись (.dem)</summary>
                 <label
                   className={"box drop " + (drag ? "active" : "")}
                   onDragOver={(e) => {
@@ -264,9 +279,11 @@ export default function DeadHeatApp() {
                     upload(e.dataTransfer.files[0]);
                   }}
                 >
-                  <Upload size={30} />
-                  <h2>Перетащи демку сюда</h2>
-                  <span>Выбрать файл .dem · до 1 ГиБ</span>
+                  <Upload size={26} />
+                  <span className="drop-text">
+                    <b>Перетащи демку сюда</b>
+                    <small>Выбрать файл .dem · до 1 ГиБ</small>
+                  </span>
                   <input
                     type="file"
                     className="sr-only"
@@ -279,12 +296,34 @@ export default function DeadHeatApp() {
                   />
                 </label>
               </details>
-              <p>
+              <p className="hub-note">
                 Администратор видит запросы, имена файлов и отчёты. Историю
                 можно удалить. Для некоторых матчей запись недоступна.
               </p>
-              <h2>{me.admin ? "Активность пользователей" : "История"}</h2>
-              <div className="line filters">
+            </div>
+            <section className="box history-panel">
+              <div className="history-head">
+                <h2>{me.admin ? "Активность пользователей" : "История"}</h2>
+                <div className="stat-chips">
+                  {Object.entries({
+                    ...(me.admin
+                      ? {
+                          "Всего аккаунтов": hub.users,
+                          Активных: hub.stats.active,
+                        }
+                      : {}),
+                    Запросов: hub.stats.total,
+                    "Готовых карт": hub.stats.ready,
+                    Позиций: hub.stats.points,
+                  }).map(([k, v]) => (
+                    <span className="stat-chip" key={k}>
+                      {k}
+                      <b>{num(v)}</b>
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="history-filters">
                 <input
                   placeholder="Логин, Steam ID, матч или файл"
                   value={q}
@@ -330,25 +369,7 @@ export default function DeadHeatApp() {
                 </select>
                 <button onClick={() => refresh((r) => r + 1)}>Обновить</button>
               </div>
-              <div className="stats">
-                {Object.entries({
-                  ...(me.admin
-                    ? {
-                        "Всего аккаунтов": hub.users,
-                        Активных: hub.stats.active,
-                      }
-                    : {}),
-                  Запросов: hub.stats.total,
-                  "Готовых карт": hub.stats.ready,
-                  Позиций: hub.stats.points,
-                }).map(([k, v]) => (
-                  <div key={k}>
-                    {k}
-                    <b>{num(v)}</b>
-                  </div>
-                ))}
-              </div>
-              <div className="scroll">
+              <div className="scroll history-scroll">
                 <table>
                   <thead>
                     <tr>
@@ -411,24 +432,24 @@ export default function DeadHeatApp() {
                   </tbody>
                 </table>
               </div>
-              {!hub.rows.length && <p>Записей нет</p>}
-              <div className="line">
+              {!hub.rows.length && <p className="empty-note">Записей нет</p>}
+              <div className="history-foot">
                 <button disabled={!page} onClick={() => setPage(page - 1)}>
-                  Назад
+                  ← Назад
                 </button>
-                {page + 1}
+                <span>Страница {page + 1}</span>
                 <button
                   disabled={(page + 1) * 20 >= hub.stats.total}
                   onClick={() => setPage(page + 1)}
                 >
-                  Далее
+                  Далее →
                 </button>
               </div>
-            </div>
-          </>
+            </section>
+          </div>
         )}
       </main>
-    </>
+    </div>
   );
 }
 
@@ -562,157 +583,175 @@ function Viewer({ data, name }: { data: Demo; name: string }) {
     link.click();
     if (csv) setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
+  const [sideTab, setSideTab] = useState<"players" | "layers">("players");
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      const t = e.target as HTMLElement | null;
+      if (t && /INPUT|SELECT|TEXTAREA|BUTTON/.test(t.tagName)) return;
+      e.preventDefault();
+      if (!playing && range[1] >= duration) setRange([range[0], range[0]]);
+      play(!playing);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [playing, range, duration]);
   return (
-    <>
-      <div className="bar">
-        <h2 className="title">{name}</h2>
-        <button className="push" onClick={() => download()}>
-          <Download size={15} />
-          PNG
-        </button>
-        <button onClick={() => download(true)}>CSV</button>
-      </div>
-      {data.focus && (
-        <div className="focus">
-          {subject ? (
-            <>
-              {subject.playerName} · {heroLabel(subject.hero)} ·{" "}
-              {data.focus.method === "steam"
-                ? "Совпадение по Steam ID"
-                : "Предположительно по герою"}{" "}
-              <button onClick={() => select([subject.playerId])}>
-                Только этот игрок
-              </button>
-            </>
-          ) : (
-            "Игрок не определён однозначно. Выбери его в списке кнопкой «Соло»."
-          )}
-        </div>
-      )}
-      <p>
-        {data.meta.engine === "match_paths"
-          ? "Координаты из метаданных"
-          : "Демозапись"}{" "}
-        · {data.meta.mapName} · {formatClock(duration)} · {counts.byId.size} из{" "}
-        {players.length} игроков в интервале · {num(counts.total)}{" "}
-        {deaths ? "смертей" : "позиций"}
-      </p>
-      <div className="workspace">
-        <section>
-          <div className="line tabs">
-            {(["heat", "trails", "both", "compare"] as const).map((m, i) => (
-              <button
-                key={m}
-                disabled={deaths && (m === "trails" || m === "both")}
-                aria-pressed={mode === m}
-                onClick={() => {
-                  setMode(m);
-                  if (m === "compare") select(players.map((p) => p.playerId));
-                }}
-              >
-                {["Плотность", "Маршруты", "Оба слоя", "Команды"][i]}
-              </button>
-            ))}
-          </div>
-          <div
-            ref={frame}
-            className="map"
-            onClick={(e) => {
-              const b = e.currentTarget.getBoundingClientRect();
-              setOrigin(
-                ((e.clientX - b.left) * 100) / b.width +
-                  "% " +
-                  ((e.clientY - b.top) * 100) / b.height +
-                  "%",
-              );
-            }}
-          >
-            <div
-              style={{
-                width: "100%",
-                height: "100%",
-                transform: "scale(" + zoom + ")",
-                transformOrigin: origin,
-              }}
-            >
-              <HeatmapCanvas
-                layer={layer}
-                markers={markers}
-                alignment={alignment}
-                points={points}
-                allowedPlayers={allowed}
-                allowedTeams={teams}
-                timeRange={range}
-                mode={mode === "compare" ? "heat" : mode}
-                compare={mode === "compare"}
-                opacity={opacity / 100}
-                radius={radius}
-                showSchematic={scheme}
-                colorForPlayer={(id) =>
-                  PLAYER_COLORS[
-                    Math.max(
-                      0,
-                      players.findIndex((p) => p.playerId === id),
-                    ) % PLAYER_COLORS.length
-                  ]
-                }
-              />
+    <div className="viewer">
+      <div className="viewer-stage">
+        <div className="viewer-toolbar">
+          <div className="viewer-title">
+            <h2 title={name}>{name}</h2>
+            <div className="meta-chips">
+              <span className="chip">
+                {data.meta.engine === "match_paths"
+                  ? "Координаты из метаданных"
+                  : "Демозапись"}
+              </span>
+              <span className="chip">{data.meta.mapName}</span>
+              <span className="chip">{formatClock(duration)}</span>
+              <span className="chip chip-accent">
+                {counts.byId.size} из {players.length} игроков ·{" "}
+                {num(counts.total)} {deaths ? "смертей" : "позиций"}
+              </span>
             </div>
-            {!counts.total && (
-              <strong>Нет позиций в выбранном интервале</strong>
+          </div>
+          <div className="toolbar-row">
+            <div className="segmented" role="group" aria-label="Режим отображения">
+              {(["heat", "trails", "both", "compare"] as const).map((m, i) => (
+                <button
+                  key={m}
+                  disabled={deaths && (m === "trails" || m === "both")}
+                  aria-pressed={mode === m}
+                  onClick={() => {
+                    setMode(m);
+                    if (m === "compare") select(players.map((p) => p.playerId));
+                  }}
+                >
+                  {["Плотность", "Маршруты", "Оба слоя", "Команды"][i]}
+                </button>
+              ))}
+            </div>
+            <div className="toolbar-actions">
+              <div className="segmented segmented--small" role="group" aria-label="Масштаб карты">
+                {[1, 2, 3].map((z) => (
+                  <button
+                    key={z}
+                    aria-pressed={zoom === z}
+                    onClick={() => setZoom(z)}
+                  >
+                    {z}×
+                  </button>
+                ))}
+              </div>
+              <button className="tool-btn" onClick={() => download()} title="Скачать карту как PNG">
+                <Download size={15} /> PNG
+              </button>
+              <button className="tool-btn" onClick={() => download(true)} title="Скачать выбранные точки как CSV">
+                CSV
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {data.focus && (
+          <div className="focus focus-compact">
+            {subject ? (
+              <>
+                <span>
+                  <b>{subject.playerName}</b> · {heroLabel(subject.hero)} ·{" "}
+                  {data.focus.method === "steam"
+                    ? "Совпадение по Steam ID"
+                    : "Предположительно по герою"}
+                </span>
+                <button onClick={() => select([subject.playerId])}>
+                  Только этот игрок
+                </button>
+              </>
+            ) : (
+              <span>Игрок не определён однозначно. Выбери его в списке кнопкой «Соло».</span>
             )}
           </div>
-          <div className="line">
-            <small>Масштаб</small>
-            {[1, 2, 3].map((z) => (
-              <button
-                key={z}
-                aria-pressed={zoom === z}
-                onClick={() => setZoom(z)}
-              >
-                {z}×
-              </button>
-            ))}
-            {zoom > 1 && <span>Нажми на участок для приближения</span>}
+        )}
+
+        <div
+          ref={frame}
+          className="map map-stage"
+          onClick={(e) => {
+            const b = e.currentTarget.getBoundingClientRect();
+            setOrigin(
+              ((e.clientX - b.left) * 100) / b.width +
+                "% " +
+                ((e.clientY - b.top) * 100) / b.height +
+                "%",
+            );
+          }}
+        >
+          <div
+            className="map-zoom"
+            style={{
+              transform: "scale(" + zoom + ")",
+              transformOrigin: origin,
+            }}
+          >
+            <HeatmapCanvas
+              layer={layer}
+              markers={markers}
+              alignment={alignment}
+              points={points}
+              allowedPlayers={allowed}
+              allowedTeams={teams}
+              timeRange={range}
+              mode={mode === "compare" ? "heat" : mode}
+              compare={mode === "compare"}
+              opacity={opacity / 100}
+              radius={radius}
+              showSchematic={scheme}
+              colorForPlayer={(id) =>
+                PLAYER_COLORS[
+                  Math.max(
+                    0,
+                    players.findIndex((p) => p.playerId === id),
+                  ) % PLAYER_COLORS.length
+                ]
+              }
+            />
           </div>
-          <div className="box">
-            <div className="line">
-              <button
-                className="primary"
-                onClick={() => {
-                  if (!playing && range[1] >= duration)
-                    setRange([range[0], range[0]]);
-                  play(!playing);
-                }}
-              >
-                {playing ? <Pause size={15} /> : <Play size={15} />}
-                {playing ? "Пауза" : "Проиграть"}
-              </button>
-              <select
-                aria-label="Скорость"
-                value={speed}
-                onChange={(e) => setSpeed(+e.target.value)}
-              >
-                {[1, 5, 10, 30, 60].map((v) => (
-                  <option key={v} value={v}>
-                    {v}×
-                  </option>
-                ))}
-              </select>
-              <button onClick={() => windowRange([0, duration])}>
-                Весь матч
-              </button>
-              <button onClick={() => windowRange([0, Math.min(600, duration)])}>
-                Первые 10 мин
-              </button>
-              <button
-                onClick={() =>
-                  windowRange([Math.max(0, duration - 300), duration])
-                }
-              >
-                Последние 5 мин
-              </button>
-            </div>
+          {!counts.total && (
+            <strong className="map-empty">Нет позиций в выбранном интервале</strong>
+          )}
+          {zoom > 1 && (
+            <span className="map-zoom-hint">Нажми на участок карты — масштаб {zoom}×</span>
+          )}
+        </div>
+
+        <div className="timeline-dock">
+          <button
+            className="primary play-btn"
+            onClick={() => {
+              if (!playing && range[1] >= duration)
+                setRange([range[0], range[0]]);
+              play(!playing);
+            }}
+            aria-label={playing ? "Пауза" : "Проиграть интервал"}
+            title="Пробел — тоже играет / пауза"
+          >
+            {playing ? <Pause size={16} /> : <Play size={16} />}
+            <span>{playing ? "Пауза" : "Проиграть"}</span>
+          </button>
+          <select
+            className="speed-select"
+            aria-label="Скорость"
+            value={speed}
+            onChange={(e) => setSpeed(+e.target.value)}
+          >
+            {[1, 5, 10, 30, 60].map((v) => (
+              <option key={v} value={v}>
+                {v}×
+              </option>
+            ))}
+          </select>
+          <div className="timeline-main">
             <TimeRangeSlider
               duration={duration}
               range={range}
@@ -720,98 +759,205 @@ function Viewer({ data, name }: { data: Demo; name: string }) {
               onChange={windowRange}
             />
           </div>
-        </section>
-        <aside>
-          <section className="box">
-            <h2>Слои карты</h2>
-            {mode !== "trails" && (
-              <>
-                <div
-                  className={"legend " + (mode === "compare" ? "versus" : "")}
-                />
-                <div className="bar">
-                  {mode === "compare" ? (
-                    <>
-                      Amber <span>Поровну</span> Sapphire
-                    </>
-                  ) : (
-                    <>
-                      Редко <span>Часто</span>
-                    </>
-                  )}
+          <div className="timeline-quick">
+            <button onClick={() => windowRange([0, duration])}>Весь матч</button>
+            <button onClick={() => windowRange([0, Math.min(600, duration)])}>
+              Первые 10 мин
+            </button>
+            <button
+              onClick={() =>
+                windowRange([Math.max(0, duration - 300), duration])
+              }
+            >
+              Последние 5 мин
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <aside className="viewer-side">
+        <div className="side-tabs" role="group" aria-label="Панель настроек">
+          <button
+            aria-pressed={sideTab === "players"}
+            onClick={() => setSideTab("players")}
+          >
+            <Users size={15} /> Игроки
+            <span className="side-badge">
+              {ids.length}/{players.length}
+            </span>
+          </button>
+          <button
+            aria-pressed={sideTab === "layers"}
+            onClick={() => setSideTab("layers")}
+          >
+            <Layers size={15} /> Карта и слои
+            {deaths && <span className="side-dot" title="Сейчас показаны места смертей" />}
+          </button>
+        </div>
+
+        <div className="side-scroll">
+          {sideTab === "players" ? (
+            <section className="side-section">
+              <div className="side-section-head">
+                <h3>Игроки</h3>
+                <div className="mini-actions">
+                  <button onClick={() => select(players.map((p) => p.playerId))}>
+                    Все
+                  </button>
+                  <button onClick={() => select([])}>Снять</button>
                 </div>
-                <p>
-                  {mode === "compare"
-                    ? "Цвет показывает, у какой команды больше отметок в зоне. Яркость зависит от их суммы."
-                    : "Интенсивность относительно максимума в текущей выборке."}
+              </div>
+              {[...teams].map((t) => {
+                const group = players.filter((p) => p.team === t),
+                  full = group.every((p) => ids.includes(p.playerId));
+                return (
+                  <div className="team-group" key={t}>
+                    <button
+                      className="team-toggle"
+                      aria-pressed={full}
+                      onClick={() =>
+                        select(
+                          players
+                            .filter((p) =>
+                              p.team === t ? !full : ids.includes(p.playerId),
+                            )
+                            .map((p) => p.playerId),
+                        )
+                      }
+                    >
+                      <span>{teamLabel(t)}</span>
+                      <b>
+                        {group.reduce(
+                          (n, p) => n + (counts.byId.get(p.playerId) || 0),
+                          0,
+                        )}
+                      </b>
+                    </button>
+                    {group.map((p) => (
+                      <div className="person" key={p.playerId}>
+                        <button
+                          aria-pressed={ids.includes(p.playerId)}
+                          onClick={() =>
+                            select(
+                              ids.includes(p.playerId)
+                                ? ids.filter((i) => i !== p.playerId)
+                                : [...ids, p.playerId],
+                            )
+                          }
+                        >
+                          <i
+                            style={{
+                              background:
+                                PLAYER_COLORS[
+                                  players.indexOf(p) % PLAYER_COLORS.length
+                                ],
+                            }}
+                          />
+                          <span>
+                            {heroLabel(p.hero)} ·{" "}
+                            {p.playerName || "#" + p.playerId}
+                          </span>
+                          <b>{counts.byId.get(p.playerId) || 0}</b>
+                        </button>
+                        <button
+                          className="solo-btn"
+                          onClick={() => select([p.playerId])}
+                        >
+                          Соло
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </section>
+          ) : (
+            <section className="side-section">
+              <div className="side-section-head">
+                <h3>Карта и слои</h3>
+              </div>
+              {mode !== "trails" && (
+                <>
+                  <div className={"legend " + (mode === "compare" ? "versus" : "")} />
+                  <div className="legend-labels">
+                    {mode === "compare" ? (
+                      <>
+                        Amber <span>Поровну</span> Sapphire
+                      </>
+                    ) : (
+                      <>
+                        Редко <span>Часто</span>
+                      </>
+                    )}
+                  </div>
+                  <p className="side-hint">
+                    {mode === "compare"
+                      ? "Цвет показывает, у какой команды больше отметок в зоне. Яркость зависит от их суммы."
+                      : "Интенсивность относительно максимума в текущей выборке."}
+                  </p>
+                  <label>
+                    Радиус · {radius} из 20
+                    <input
+                      type="range"
+                      min="3"
+                      max="20"
+                      value={radius}
+                      onChange={(e) => setRadius(+e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Непрозрачность · {opacity}%
+                    <input
+                      type="range"
+                      min="10"
+                      max="100"
+                      value={opacity}
+                      onChange={(e) => setOpacity(+e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
+              {mode !== "heat" && mode !== "compare" && (
+                <p className="side-hint">
+                  ○ Начало · ● Последняя позиция. Пропуски и резкие скачки
+                  разрывают линию.
                 </p>
-                <label>
-                  Радиус · {radius} из 20
-                  <input
-                    type="range"
-                    min="3"
-                    max="20"
-                    value={radius}
-                    onChange={(e) => setRadius(+e.target.value)}
-                  />
-                </label>
-                <label>
-                  Непрозрачность · {opacity}%
-                  <input
-                    type="range"
-                    min="10"
-                    max="100"
-                    value={opacity}
-                    onChange={(e) => setOpacity(+e.target.value)}
-                  />
-                </label>
-              </>
-            )}
-            {mode !== "heat" && mode !== "compare" && (
-              <p>
-                ○ Начало · ● Последняя позиция. Пропуски и резкие скачки
-                разрывают линию.
-              </p>
-            )}
-            <label>
-              Подложка
-              <select
-                value={layer}
-                onChange={(e) => setLayer(e.target.value as Layer)}
-              >
-                {Object.entries(layers).map(([id, title]) => (
-                  <option key={id} value={id}>
-                    {title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {layer !== "minimap" && (
-              <>
-                <button
-                  aria-pressed={scheme}
-                  onClick={() => setScheme(!scheme)}
+              )}
+              <label>
+                Подложка
+                <select
+                  value={layer}
+                  onChange={(e) => setLayer(e.target.value as Layer)}
                 >
-                  Зиплайны
-                </button>{" "}
+                  {Object.entries(layers).map(([id, title]) => (
+                    <option key={id} value={id}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {layer !== "minimap" && (
+                <div className="toggle-row">
+                  <button aria-pressed={scheme} onClick={() => setScheme(!scheme)}>
+                    Зиплайны
+                  </button>
+                  <button aria-pressed={markers} onClick={() => setMarkers(!markers)}>
+                    Объекты
+                  </button>
+                </div>
+              )}
+              {layer !== "minimap" && markers && (
+                <p className="side-hint">$ Магазин · ↔ Телепорт · ◆ Урна · + Усиление</p>
+              )}
+              {layer.includes("tunnels") && (
+                <p className="side-hint">
+                  Тоннели показаны для ориентира. Позиции всех высот проецируются
+                  на карту.
+                </p>
+              )}
+              {!!data.deaths?.length && (
                 <button
-                  aria-pressed={markers}
-                  onClick={() => setMarkers(!markers)}
-                >
-                  Объекты
-                </button>
-                {markers && <p>$ Магазин · ↔ Телепорт · ◆ Урна · + Усиление</p>}
-              </>
-            )}
-            {layer.includes("tunnels") && (
-              <p>
-                Тоннели показаны для ориентира. Позиции всех высот проецируются
-                на карту.
-              </p>
-            )}
-            {!!data.deaths?.length && (
-              <div>
-                <button
+                  className="wide-toggle"
                   aria-pressed={deaths}
                   onClick={() => {
                     setDeaths(!deaths);
@@ -820,102 +966,39 @@ function Viewer({ data, name }: { data: Demo; name: string }) {
                 >
                   {deaths ? "Вернуть перемещения" : "Показать места смертей"}
                 </button>
-              </div>
-            )}
-            <details className="adjust">
-              <summary>Совмещение миникарты</summary>
-              {["Размер фона", "Сдвиг по X", "Сдвиг по Y"].map((title, i) => (
-                <label key={title}>
-                  {title} · {alignment[i]}%
-                  <input
-                    type="range"
-                    min={i === 0 ? 75 : -15}
-                    max={i === 0 ? 130 : 15}
-                    step={0.5}
-                    value={alignment[i]}
-                    onChange={(e) =>
-                      align(
-                        alignment.map((x, j) =>
-                          i === j ? Number(e.target.value) : x,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-              ))}
-              <button onClick={() => align([100, 0, 0])}>Сбросить</button>
-            </details>
-          </section>
-          <section className="box">
-            <div className="bar">
-              <h2>Игроки</h2>
-              <button onClick={() => select(players.map((p) => p.playerId))}>
-                Все
-              </button>
-              <button onClick={() => select([])}>Снять</button>
-            </div>
-            {[...teams].map((t) => {
-              const group = players.filter((p) => p.team === t),
-                full = group.every((p) => ids.includes(p.playerId));
-              return (
-                <div key={t}>
-                  <button
-                    className="team"
-                    aria-pressed={full}
-                    onClick={() =>
-                      select(
-                        players
-                          .filter((p) =>
-                            p.team === t ? !full : ids.includes(p.playerId),
-                          )
-                          .map((p) => p.playerId),
-                      )
-                    }
-                  >
-                    {teamLabel(t)} ·{" "}
-                    {group.reduce(
-                      (n, p) => n + (counts.byId.get(p.playerId) || 0),
-                      0,
-                    )}
-                  </button>
-                  {group.map((p) => (
-                    <div className="person" key={p.playerId}>
-                      <button
-                        aria-pressed={ids.includes(p.playerId)}
-                        onClick={() =>
-                          select(
-                            ids.includes(p.playerId)
-                              ? ids.filter((i) => i !== p.playerId)
-                              : [...ids, p.playerId],
-                          )
-                        }
-                      >
-                        <i
-                          style={{
-                            background: PLAYER_COLORS[players.indexOf(p) % 12],
-                          }}
-                        />
-                        <span>
-                          {heroLabel(p.hero)} ·{" "}
-                          {p.playerName || "#" + p.playerId}
-                        </span>
-                        <b>{counts.byId.get(p.playerId) || 0}</b>
-                      </button>
-                      <button onClick={() => select([p.playerId])}>Соло</button>
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-          </section>
-          <details className="box">
-            <summary>
-              Диагностика · {data.warnings.length} предупреждений
-            </summary>
+              )}
+              <details className="adjust">
+                <summary>Совмещение миникарты</summary>
+                {["Размер фона", "Сдвиг по X", "Сдвиг по Y"].map((title, i) => (
+                  <label key={title}>
+                    {title} · {alignment[i]}%
+                    <input
+                      type="range"
+                      min={i === 0 ? 75 : -15}
+                      max={i === 0 ? 130 : 15}
+                      step={0.5}
+                      value={alignment[i]}
+                      onChange={(e) =>
+                        align(
+                          alignment.map((x, j) =>
+                            i === j ? Number(e.target.value) : x,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                ))}
+                <button onClick={() => align([100, 0, 0])}>Сбросить</button>
+              </details>
+            </section>
+          )}
+
+          <details className="diagnostics">
+            <summary>Диагностика · {data.warnings.length} предупреждений</summary>
             <pre>{[...data.warnings, ...data.logs].join("\n")}</pre>
           </details>
-        </aside>
-      </div>
-    </>
+        </div>
+      </aside>
+    </div>
   );
 }
