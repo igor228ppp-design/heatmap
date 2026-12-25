@@ -43,7 +43,12 @@ export function safe(req: Request) {
 }
 export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 export async function current() {
-  const token = (await cookies()).get("dh")?.value;
+  // Primary carrier is the httpOnly cookie; the x-dh-token header (sent
+  // from localStorage by the client) is the fallback for embedded contexts
+  // where browsers withhold cookies, e.g. the cross-site preview iframe.
+  const token =
+    (await headers()).get("x-dh-token") ||
+    (await cookies()).get("dh")?.value;
   if (!token) return null;
   return db()
     .prepare(
@@ -53,9 +58,11 @@ export async function current() {
 }
 export async function session(uid?: number) {
   const jar = await cookies();
+  const presented =
+    (await headers()).get("x-dh-token") || jar.get("dh")?.value || "";
   db()
     .prepare("DELETE FROM sessions WHERE token=? OR expires<=?")
-    .run(hash(jar.get("dh")?.value || ""), Date.now());
+    .run(hash(presented), Date.now());
   jar.delete("dh");
   if (uid) {
     const token = randomBytes(32).toString("hex");
@@ -83,6 +90,9 @@ export async function session(uid?: number) {
       path: "/",
       maxAge: 604800,
     });
+    // Also handed to the client so it can send x-dh-token as a fallback
+    // carrier when cookies are blocked in its embedding context.
+    return token;
   }
 }
 export function start(uid: number, label: string, steam = "", match = "") {

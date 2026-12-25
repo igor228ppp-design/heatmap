@@ -4,6 +4,7 @@ import { ArrowRight, Search, Square } from "lucide-react";
 import type { MatchSummary, ParseSuccessResponse } from "@/lib/types";
 import names from "@/lib/heroes.json";
 import { formatClock } from "./panels";
+import { dhHeaders } from "@/lib/sessionToken";
 
 export const heroLabel = (id: number | null) =>
   id
@@ -19,7 +20,7 @@ type Props = {
 async function post(route: string, body: object, signal: AbortSignal) {
   const res = await fetch("/api/" + route, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...dhHeaders() },
     body: JSON.stringify(body),
     signal,
   });
@@ -79,6 +80,7 @@ export default function SteamPanel({ busy, run, status, open, user }: Props) {
           const report = await fetch("/api/hub?id=" + event.id, {
             signal,
             cache: "no-store",
+            headers: { ...dhHeaders() },
           });
           if (!report.ok) throw Error("Отчёт не найден");
           open(await report.json(), "Матч №" + event.match);

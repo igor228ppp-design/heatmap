@@ -1,4 +1,5 @@
 import type { ParseErrorResponse, ParseSuccessResponse } from "@/lib/types";
+import { dhHeaders } from "@/lib/sessionToken";
 
 /**
  * Client upload helper. Small files go in one request; large replays are
@@ -56,7 +57,11 @@ export async function uploadDemo(
 
     onProgress({ phase: "uploading", uploadedBytes: file.size, totalBytes: file.size, chunkIndex: 1, chunkCount: 1 });
 
-    const response = await fetch("/api/parse", { method: "POST", body: form });
+    const response = await fetch("/api/parse", {
+      method: "POST",
+      body: form,
+      headers: { ...dhHeaders() },
+    });
     return (await readJsonResponse(response)) as ParseResponseBody;
   }
 
@@ -79,7 +84,11 @@ export async function uploadDemo(
         form.append("totalBytes", String(file.size));
         form.append("chunk", blob, `chunk-${index}`);
 
-        const response = await fetch("/api/parse/chunk", { method: "POST", body: form });
+        const response = await fetch("/api/parse/chunk", {
+          method: "POST",
+          body: form,
+          headers: { ...dhHeaders() },
+        });
         const json = (await readJsonResponse(response)) as { ok?: boolean; error?: { message?: string } };
 
         if (!json.ok) {
@@ -118,6 +127,10 @@ export async function uploadDemo(
   finalize.append("size", String(file.size));
   finalize.append("chunks", String(chunkCount));
 
-  const response = await fetch("/api/parse", { method: "POST", body: finalize });
+  const response = await fetch("/api/parse", {
+    method: "POST",
+    body: finalize,
+    headers: { ...dhHeaders() },
+  });
   return (await readJsonResponse(response)) as ParseResponseBody;
 }

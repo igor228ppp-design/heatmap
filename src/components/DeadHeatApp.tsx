@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { ParseSuccessResponse as Demo } from "@/lib/types";
 import { uploadDemo } from "@/lib/upload";
+import { dhHeaders, setDhToken } from "@/lib/sessionToken";
 import SteamPanel, { heroLabel } from "./SteamPanel";
 import { isInsideMap, layers, type Layer } from "@/lib/mapCalibration";
 import HeatmapCanvas, { type ViewMode } from "./HeatmapCanvas";
@@ -50,12 +51,17 @@ async function request(path: string, body?: object) {
     body
       ? {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...dhHeaders() },
           body: JSON.stringify(body),
         }
-      : { cache: "no-store" },
+      : { cache: "no-store", headers: { ...dhHeaders() } },
   );
-  const json = await res.json();
+  const json = await res.json().catch(() => ({}));
+  // Login/register returns the session token: keep a copy in localStorage
+  // so auth still works where browsers withhold cookies (preview iframe).
+  if (typeof json?.token === "string" && json.token) setDhToken(json.token);
+  if ((body as { action?: string } | undefined)?.action === "logout")
+    setDhToken("");
   if (!res.ok || json.ok === false)
     throw Error(json.message || json.error?.message || "Запрос не выполнен");
   return json;

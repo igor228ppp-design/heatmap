@@ -101,6 +101,7 @@ export async function POST(req: Request) {
       ? String(row.secret).split(":")
       : [randomBytes(16).toString("hex"), ""];
     const key = (await derive(pass, salt, 64)) as Buffer;
+    let token: string | undefined;
     if (action === "register") {
       const result = db()
         .prepare(
@@ -108,13 +109,13 @@ export async function POST(req: Request) {
         )
         .run(login, salt + ":" + key.toString("hex"), Date.now());
       if (!result.changes) return err("Логин уже занят");
-      await session(Number(result.lastInsertRowid));
+      token = await session(Number(result.lastInsertRowid));
     } else {
       if (!row || !timingSafeEqual(key, Buffer.from(saved, "hex")))
         return err("Неверный логин или пароль", 401);
-      await session(Number(row.id));
+      token = await session(Number(row.id));
     }
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, token });
   }
   const me = await current();
   if (!me) return err("Войдите снова", 401);
