@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { gzipSync } from "node:zlib";
 import type { Info } from "./deadlock";
 import { parseDemoBuffer } from "./parseService";
@@ -62,10 +62,24 @@ export async function session(uid?: number) {
     db()
       .prepare("INSERT INTO sessions VALUES(?,?,?)")
       .run(hash(token), uid, Date.now() + 604800000);
+    // The Arena live preview embeds the app in an iframe on another site.
+    // A SameSite=Lax cookie is withheld by browsers on requests from such
+    // a cross-site iframe, so login succeeded but every following request
+    // looked anonymous. Over HTTPS (incl. *.e2b.app previews) use
+    // SameSite=None; Secure, which browsers do send in that context.
+    // Plain-HTTP local development keeps Lax without Secure.
+    const h = await headers();
+    const proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+    const https =
+      proto === "https" ||
+      process.env.APP_ORIGIN?.startsWith("https://") ||
+      host.endsWith(".e2b.app") ||
+      host.includes(".e2b.app:");
     jar.set("dh", token, {
       httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.APP_ORIGIN?.startsWith("https://") ?? false,
+      sameSite: https ? "none" : "lax",
+      secure: https,
       path: "/",
       maxAge: 604800,
     });
